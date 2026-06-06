@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>성도 명단 맞춤형 문자 자동 생성기</title>
+    <!-- 구글 프리미엄 폰트 지정 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+    
+    <!-- 엑셀 파일을 읽기 위한 외부 라이브러리 (SheetJS) 로드 -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+    <style>
+        /* CSS 스타일: 디자인 시스템 정의 */
+        :root {
+            --primary-color: #6366f1; /* 은은하고 스마트한 Indigo 블루 */
+            --primary-hover: #4f46e5;
+            --accent-color: #ec4899; /* 핑크 포인트 */
+            --bg-color: #f8fafc; /* 연한 하늘빛이 도는 밝은 회색 */
+            --card-bg: #ffffff;
+            --text-color: #1e293b; /* 어두운 남회색 */
+            --text-muted: #64748b; /* 흐린 회색 */
+            --border-color: #e2e8f0;
+            --success-color: #10b981; /* 초록 성공색 */
+            --radius-lg: 16px;
+            --radius-md: 10px;
+            --shadow-sm: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+            --shadow-md: 0 10px 15px -3px rgba(0, 0, 0, 0.08);
+            --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        /* 다크 모드 스타일 */
+        body.dark-mode {
+            --bg-color: #0f172a; /* 딥 네이비 배경 */
+            --card-bg: #1e293b; /* 카드 배경 */
+            --text-color: #f8fafc;
+            --text-muted: #94a3b8;
+            --border-color: #334155;
+            --shadow-sm: 0 4px 6px -1px rgba(0, 0, 0, 0.2);
+            --shadow-md: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: 'Noto Sans KR', sans-serif;
+            min-height: 100vh;
+            padding: 20px;
+            transition: var(--transition);
+        }
+
+        /* 메인 컨테이너 */
+        .app-container {
+            max-width: 1280px;
+            margin: 0 auto;
+        }
+
+        /* 헤더 스타일 */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+            background: linear-gradient(135deg, var(--primary-color), var(--accent-color));
+            padding: 24px 30px;
+            border-radius: var(--radius-lg);
+            color: white;
+            box-shadow: var(--shadow-md);
+        }
+
+        .header-title h1 {
+            font-family: 'Outfit', 'Noto Sans KR', sans-serif;
+            font-size: 1.8rem;
+            font-weight: 700;
+            margin-bottom: 4px;
+        }
+
+        .header-title p {
+            font-size: 0.95rem;
+            opacity: 0.9;
+        }
+
+        /* 테마 변경 버튼 */
+        .theme-btn {
+            background: rgba(255, 255, 255, 0.2);
+            border: none;
+            padding: 10px 16px;
+            color: white;
+            border-radius: var(--radius-md);
+            cursor: pointer;
+            font-weight: 500;
+            transition: var(--transition);
+            backdrop-filter: blur(5px);
+        }
+
+        .theme-btn:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: translateY(-2px);
+        }
+
+        /* 그리드 배치 (왼쪽 입력 / 오른쪽 결과) */
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+        }
+
+        @media (max-width: 900px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* 카드 컴포넌트 */
+        .card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-lg);
+            padding: 24px;
+            box-shadow: var(--shadow-sm);
+            transition: var(--transition);
+        }
+
+        .card:hover {
+            box-shadow: var(--shadow-md);
+        }
+
+        .card-title {
+            font-size: 1.2rem;
+            font-weight: 700;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border-bottom: 2px solid var(--border-color);
+            padding-bottom: 12px;
+        }
+
+        /* 탭 스타일링 */
+        .tab-buttons {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .tab-btn {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-color);
+            color: var(--text-color);
+            border-radius: var(--radius-md);
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 500;
+            transition: var(--transition);
+        }
+
+        .tab-btn.active {
+            background: var(--primary-color);
+            color: white;
+            border-color: var(--primary-color);
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        /* 파일 드래그 앤 드롭 영역 */
+        .dropzone {
+            border: 2px dashed var(--primary-color);
+            border-radius: var(--radius-md);
+            padding: 40px 20px;
+            text-align: center;
+            cursor: pointer;
+            background: rgba(99, 102, 241, 0.03);
+            transition: var(--transition);
+        }
+
+        .dropzone:hover {
+            background: rgba(99, 102, 241, 0.07);
+        }
+
+        .dropzone p {
+            margin-top: 10px;
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+
+        .dropzone input {
+            display: none;
+        }
+
+        /* 텍스트 영역 */
+        textarea {
+            width: 100%;
+            height: 120px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            padding: 12px;
+            background: var(--bg-color);
+            color: var(--text-color);
+            font-family: inherit;
+            font-size: 0.95rem;
+            resize: vertical;
+            outline: none;
+            transition: var(--transition);
+        }
+
+        textarea:focus {
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+        }
+
+        /* 파싱된 헤더 버튼 */
+        .placeholder-container {
+            margin: 16px 0;
+        }
+
+        .placeholder-title {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-bottom: 8px;
+            font-weight: 500;
+        }
+
+        .placeholder-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .placeholder-btn {
+            background: rgba(99, 102, 241, 0.1);
+            color: var(--primary-color);
+            border: 1px solid rgba(99, 102, 241, 0.2);
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: var(--transition);
+        }
+
+        .placeholder-btn:hover {
+            background: var(--primary-color);
+            color: white;
+        }
+
+        /* 데이터 요약 카드 */
+        .status-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            background: #e0f2fe;
+            color: #0369a1;
+            margin-bottom: 16px;
+        }
+
+        .status-badge.success {
+            background: #d1fae5;
+            color: #065f46;
+        }
+
+        /* 결과 문자 카드 리스트 */
+        .results-container {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            max-height: 600px;
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+
+        .result-card {
+            background: var(--bg-color);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            padding: 16px;
+            position: relative;
+            transition: var(--transition);
+        }
+
+        .result-card:hover {
+            border-color: var(--primary-color);
+        }
+
+        .result-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 8px;
+        }
+
+        .result-name {
+            font-weight: 700;
+            color: var(--primary-color);
+        }
+
+        .result-text {
+            font-size: 0.95rem;
+            line-height: 1.5;
+            white-space: pre-wrap;
+            margin-bottom: 10px;
+        }
+
+        /* 복사 버튼 */
+        .action-row {
+            display: flex;
+            justify-content: flex-end;
+        }
+
+        .copy-btn {
+            background: var(--card-bg);
+            border: 1px solid var(--border-color);
+            color: var(--text-color);
+            padding: 6px 12px;
+            border-radius: var(--radius-md);
+            cursor: pointer;
+            font-size: 0.8rem;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            transition: var(--transition);
+        }
+
+        .copy-btn:hover {
+            border-color: var(--primary-color);
+            color: var(--primary-color);
+        }
+
+        .copy-btn.copied {
+            background: var(--success-color);
+            color: white;
+            border-color: var(--success-color);
+        }
+
+        /* 전체 복사/다운로드 대형 버튼 */
+        .btn-primary {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            background: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: var(--radius-md);
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.95rem;
+            transition: var(--transition);
+            width: 100%;
+            margin-top: 16px;
+        }
+
+        .btn-primary:hover {
+            background: var(--primary-hover);
+            transform: translateY(-2px);
+        }
+
+        /* 테이블 뷰 스타일 */
+        .table-container {
+            max-height: 150px;
+            overflow-auto: auto;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            margin-bottom: 16px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.8rem;
+        }
+
+        th, td {
+            padding: 8px 12px;
+            border: 1px solid var(--border-color);
+            text-align: left;
+        }
+
+        th {
+            background: var(--bg-color);
+            font-weight: 600;
+        }
+
+        /* 검색 바 */
+        .search-bar {
+            margin-bottom: 16px;
+            position: relative;
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 10px 16px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius-md);
+            background: var(--bg-color);
+            color: var(--text-color);
+            font-size: 0.9rem;
+            outline: none;
+            transition: var(--transition);
+        }
+
+        .search-input:focus {
+            border-color: var(--primary-color);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        <!-- 상단 헤더 -->
+        <header>
+            <div class="header-title">
+                <h1>성도 명단 맞춤형 문자 자동 생성기</h1>
+                <p>엑셀 명단이나 복사한 데이터를 기반으로 성도님별 맞춤형 안내 문자를 1초 만에 자동 생성합니다.</p>
+            </div>
+            <button class="theme-btn" id="themeBtn" onclick="toggleTheme()">🌙 다크 모드</button>
+        </header>
+
+        <!-- 메인 그리드 배치 -->
+        <div class="main-grid">
+            
+            <!-- 왼쪽: 데이터 입력 및 템플릿 설정 -->
+            <div class="card">
+                <div class="card-title">⚙️ 데이터 및 템플릿 설정</div>
+                
+                <!-- 탭 메뉴 -->
+                <div class="tab-buttons">
+                    <button class="tab-btn active" onclick="switchTab('copyPaste')">📋 복사-붙여넣기</button>
+                    <button class="tab-btn" onclick="switchTab('excelFile')">📂 엑셀 파일 올리기</button>
+                </div>
+
+                <!-- 탭 1: 복사 붙여넣기 방식 -->
+                <div id="copyPasteTab" class="tab-content active">
+                    <div style="margin-bottom: 12px;">
+                        <span class="placeholder-title">엑셀 표의 데이터 영역을 복사해서 아래에 붙여넣어 주세요:</span>
+                        <textarea id="tsvInput" placeholder="이름&#9;직분&#9;날짜&#9;내용&#10;홍길동&#9;성도&#9;6월 7일&#9;예배 안내&#10;김철수&#9;집사&#9;6월 7일&#9;안내 위원" oninput="parseTSV()"></textarea>
+                    </div>
+                </div>
+
+                <!-- 탭 2: 엑셀 파일 올리기 방식 -->
+                <div id="excelFileTab" class="tab-content">
+                    <div class="dropzone" onclick="document.getElementById('excelFileInput').click()" ondragover="event.preventDefault()" ondrop="handleFileDrop(event)">
+                        <span style="font-size: 2rem;">📊</span>
+                        <p>엑셀 파일(.xlsx, .xls)을 마우스로 끌어다 놓거나 여기를 클릭하여 선택하세요.</p>
+                        <input type="file" id="excelFileInput" accept=".xlsx, .xls" onchange="handleFileSelect(event)">
+                    </div>
+                </div>
+
+                <!-- 실시간 로드 데이터 표 미리보기 -->
+                <div id="dataPreviewSection" style="display:none; margin-top: 16px;">
+                    <div class="placeholder-title">입력 데이터 미리보기:</div>
+                    <div class="table-container">
+                        <table id="previewTable"></table>
+                    </div>
+                </div>
+
+                <!-- 플레이스홀더 단추 생성 위치 -->
+                <div class="placeholder-container">
+                    <div class="placeholder-title">문장 속 추가할 항목 클릭 (자동 삽입):</div>
+                    <div class="placeholder-buttons" id="placeholderButtons">
+                        <span style="font-size: 0.85rem; color: var(--text-muted);">[데이터를 먼저 넣어주시면 버튼이 생깁니다]</span>
+                    </div>
+                </div>
+
+                <!-- 문자 메시지 템플릿 작성 영역 -->
+                <div style="margin-top: 16px;">
+                    <div class="placeholder-title" style="display:flex; justify-content:space-between;">
+                        <span>안내 문자 템플릿 작성:</span>
+                        <span style="color:var(--primary-color); cursor:pointer;" onclick="loadSampleTemplate()">📝 예시 양식 채우기</span>
+                    </div>
+                    <textarea id="templateInput" style="height: 150px;" placeholder="여기에 안내 문구를 작성해 주세요. 위 단추를 클릭해 성도별 정보를 자동 대치할 수 있습니다.&#10;&#10;예시: 안녕하세요 {{이름}} {{직분}}님, {{날짜}} 예배는 {{내용}}입니다." oninput="renderMessages()"></textarea>
+                </div>
+            </div>
+
+            <!-- 오른쪽: 실시간 렌더링 결과 확인 및 복사 -->
+            <div class="card">
+                <div class="card-title">💬 맞춤 문자 생성 결과</div>
+                
+                <!-- 통계 배지 -->
+                <div class="status-badge" id="statusBadge">생성 대기 중: 0건</div>
+
+                <!-- 검색창 -->
+                <div class="search-bar">
+                    <input type="text" id="searchInput" class="search-input" placeholder="성도 이름으로 결과 필터링..." oninput="renderMessages()">
+                </div>
+
+                <!-- 결과 카드 리스트 -->
+                <div class="results-container" id="resultsContainer">
+                    <div style="text-align: center; padding: 40px 0; color: var(--text-muted);">
+                        <span style="font-size: 2.5rem;">💌</span>
+                        <p style="margin-top: 10px;">왼쪽에서 데이터를 넣고 템플릿을 작성해 주시면<br>개인별 맞춤 안내 문자가 여기에 실시간 생성됩니다.</p>
+                    </div>
+                </div>
+
+                <!-- 전체 복사 버튼 -->
+                <button class="btn-primary" onclick="copyAllMessages()">
+                    <span>📋</span> 전체 문자 일괄 복사하기
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 전역 상태 변수
+        let parsedHeaders = [];
+        let parsedRows = [];
+        let activeTab = 'copyPaste';
+
+        // 다크 모드 토글
+        function toggleTheme() {
+            const body = document.body;
+            body.classList.toggle('dark-mode');
+            const btn = document.getElementById('themeBtn');
+            if (body.classList.contains('dark-mode')) {
+                btn.innerText = '☀️ 라이트 모드';
+            } else {
+                btn.innerText = '🌙 다크 모드';
+            }
+        }
+
+        // 탭 전환
+        function switchTab(tabId) {
+            activeTab = tabId;
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+            
+            if (tabId === 'copyPaste') {
+                document.querySelectorAll('.tab-btn')[0].classList.add('active');
+                document.getElementById('copyPasteTab').classList.add('active');
+            } else {
+                document.querySelectorAll('.tab-btn')[1].classList.add('active');
+                document.getElementById('excelFileTab').classList.add('active');
+            }
+        }
+
+        // 복사 붙여넣기 텍스트(TSV) 파싱
+        function parseTSV() {
+            const tsvText = document.getElementById('tsvInput').value.trim();
+            if (!tsvText) {
+                clearData();
+                return;
+            }
+
+            const lines = tsvText.split('\n');
+            if (lines.length === 0) return;
+
+            // 탭(\t) 혹은 엑셀 복사형 구분자로 나눔
+            const headers = lines[0].split('\t').map(h => h.trim());
+            const rows = [];
+
+            for (let i = 1; i < lines.length; i++) {
+                if (!lines[i].trim()) continue;
+                const cols = lines[i].split('\t').map(c => c.trim());
+                const rowObj = {};
+                headers.forEach((h, index) => {
+                    rowObj[h] = cols[index] || '';
+                });
+                rows.push(rowObj);
+            }
+
+            parsedHeaders = headers;
+            parsedRows = rows;
+            updateUIWithParsedData();
+        }
+
+        // 엑셀 파일 로드 및 핸들링
+        function handleFileSelect(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            processExcelFile(file);
+        }
+
+        function handleFileDrop(e) {
+            e.preventDefault();
+            const file = e.dataTransfer.files[0];
+            if (!file) return;
+            processExcelFile(file);
+        }
+
+        function processExcelFile(file) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, { type: 'array' });
+                
+                // 첫 번째 시트 자동 선택
+                const firstSheetName = workbook.SheetNames[0];
+                const worksheet = workbook.Sheets[firstSheetName];
+                
+                // JSON 형식으로 변환
+                const jsonData = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+                
+                if (jsonData.length === 0) {
+                    alert("시트에 데이터가 없습니다.");
+                    return;
+                }
+
+                // 헤더 추출
+                parsedHeaders = Object.keys(jsonData[0]);
+                parsedRows = jsonData;
+
+                updateUIWithParsedData();
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // 파싱 완료 후 UI 업데이트
+        function updateUIWithParsedData() {
+            // 1. 헤더 플레이스홀더 버튼 생성
+            const container = document.getElementById('placeholderButtons');
+            container.innerHTML = '';
+            
+            parsedHeaders.forEach(h => {
+                const btn = document.createElement('button');
+                btn.className = 'placeholder-btn';
+                btn.innerText = `{{${h}}}`;
+                btn.onclick = () => insertPlaceholder(h);
+                container.appendChild(btn);
+            });
+
+            // 2. 테이블 미리보기 생성
+            const table = document.getElementById('previewTable');
+            table.innerHTML = '';
+            
+            // 헤더 행
+            const trHead = document.createElement('tr');
+            parsedHeaders.forEach(h => {
+                const th = document.createElement('th');
+                th.innerText = h;
+                trHead.appendChild(th);
+            });
+            table.appendChild(trHead);
+
+            // 데이터 행 (최대 5개만 샘플 출력)
+            const previewRows = parsedRows.slice(0, 5);
+            previewRows.forEach(row => {
+                const tr = document.createElement('tr');
+                parsedHeaders.forEach(h => {
+                    const td = document.createElement('td');
+                    td.innerText = row[h];
+                    tr.appendChild(td);
+                });
+                table.appendChild(tr);
+            });
+
+            document.getElementById('dataPreviewSection').style.display = 'block';
+            
+            // 3. 문자 렌더링 시작
+            renderMessages();
+        }
+
+        // 플레이스홀더 텍스트 입력창 삽입
+        function insertPlaceholder(headerName) {
+            const textarea = document.getElementById('templateInput');
+            const insertText = `{{${headerName}}}`;
+            
+            const start = textarea.selectionStart;
+            const end = textarea.selectionEnd;
+            const text = textarea.value;
+            
+            textarea.value = text.substring(0, start) + insertText + text.substring(end);
+            textarea.focus();
+            textarea.selectionStart = textarea.selectionEnd = start + insertText.length;
+            
+            renderMessages();
+        }
+
+        // 문자 렌더링 엔진
+        function renderMessages() {
+            const template = document.getElementById('templateInput').value;
+            const container = document.getElementById('resultsContainer');
+            const search = document.getElementById('searchInput').value.toLowerCase();
+            const badge = document.getElementById('statusBadge');
+            
+            if (!template || parsedRows.length === 0) {
+                container.innerHTML = `
+                    <div style="text-align: center; padding: 40px 0; color: var(--text-muted);">
+                        <span style="font-size: 2.5rem;">💌</span>
+                        <p style="margin-top: 10px;">데이터를 설정하고 템플릿을 입력하시면<br>자동 생성 결과가 이곳에 실시간 노출됩니다.</p>
+                    </div>`;
+                badge.innerText = "생성 대기 중: 0건";
+                badge.className = "status-badge";
+                return;
+            }
+
+            container.innerHTML = '';
+            
+            // 검색 필터링 적용
+            const filteredRows = parsedRows.filter(row => {
+                // 첫 번째 컬럼(보통 이름)을 기본 검색 대상으로 지정
+                const mainVal = (row[parsedHeaders[0]] || '').toString().toLowerCase();
+                return mainVal.includes(search);
+            });
+
+            badge.innerText = `생성 완료: ${filteredRows.length}건 / 전체 ${parsedRows.length}건`;
+            badge.className = "status-badge success";
+
+            if (filteredRows.length === 0) {
+                container.innerHTML = `<div style="text-align:center; padding:30px; color:var(--text-muted);">검색 조건에 맞는 성도님이 없습니다.</div>`;
+                return;
+            }
+
+            filteredRows.forEach((row, index) => {
+                let renderedText = template;
+                parsedHeaders.forEach(h => {
+                    // 모든 매칭되는 placeholder를 실제 값으로 치환
+                    const regex = new RegExp(`{{${h}}}`, 'g');
+                    renderedText = renderedText.replace(regex, row[h] || '');
+                });
+
+                // 이름 매핑 (첫 번째 컬럼을 이름으로 가정)
+                const name = row[parsedHeaders[0]] || `성도 ${index + 1}`;
+                // 연락처 매핑 (전화번호 혹은 연락처 이름의 헤더가 있다면 사용, 없으면 번호로 표시)
+                const phoneHeader = parsedHeaders.find(h => h.includes('전화') || h.includes('연락') || h.includes('휴대폰'));
+                const phone = phoneHeader ? row[phoneHeader] : '연락처 없음';
+
+                const card = document.createElement('div');
+                card.className = 'result-card';
+                card.innerHTML = `
+                    <div class="result-meta">
+                        <span class="result-name">${name} (${phone})</span>
+                        <span>#${index + 1}</span>
+                    </div>
+                    <div class="result-text" id="msgText-${index}">${renderedText}</div>
+                    <div class="action-row">
+                        <button class="copy-btn" onclick="copyMessage(${index}, this)">
+                            <span>📋</span> 복사하기
+                        </button>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        // 개별 메시지 복사
+        function copyMessage(index, btn) {
+            const text = document.getElementById(`msgText-${index}`).innerText;
+            navigator.clipboard.writeText(text).then(() => {
+                btn.innerText = '✅ 복사 완료!';
+                btn.className = 'copy-btn copied';
+                setTimeout(() => {
+                    btn.innerText = '📋 복사하기';
+                    btn.className = 'copy-btn';
+                }, 2000);
+            });
+        }
+
+        // 모든 메시지 일괄 복사
+        function copyAllMessages() {
+            const template = document.getElementById('templateInput').value;
+            if (parsedRows.length === 0 || !template) {
+                alert("복사할 생성 결과가 없습니다.");
+                return;
+            }
+
+            let allText = '';
+            parsedRows.forEach((row, index) => {
+                let renderedText = template;
+                parsedHeaders.forEach(h => {
+                    const regex = new RegExp(`{{${h}}}`, 'g');
+                    renderedText = renderedText.replace(regex, row[h] || '');
+                });
+                
+                const name = row[parsedHeaders[0]] || `성도 ${index + 1}`;
+                allText += `[${name}님 안내 문자]\n${renderedText}\n\n====================\n\n`;
+            });
+
+            navigator.clipboard.writeText(allText).then(() => {
+                alert("전체 맞춤 안내 문자가 구분선과 함께 클립보드에 일괄 복사되었습니다!");
+            });
+        }
+
+        // 샘플 템플릿 자동 로드
+        function loadSampleTemplate() {
+            document.getElementById('templateInput').value = "할렐루야, {{이름}} {{직분}}님!\n\n다가오는 {{날짜}}에는 교회 성도 간의 친교를 위한 모임 및 {{내용}}이(가) 예정되어 있습니다.\n바쁘시더라도 꼭 참석하셔서 은혜로운 교제의 시간을 가지시기를 축복합니다.\n\n- 장소: 교회 1층 로비 친교실\n- 일시: 주일 오전 10시 30분\n\n오시기 전까지 기도로 준비해 주시면 감사하겠습니다. 평안하십시오.";
+            renderMessages();
+        }
+
+        // 데이터 초기화
+        function clearData() {
+            parsedHeaders = [];
+            parsedRows = [];
+            document.getElementById('placeholderButtons').innerHTML = '<span style="font-size: 0.85rem; color: var(--text-muted);">[데이터를 먼저 넣어주시면 버튼이 생깁니다]</span>';
+            document.getElementById('dataPreviewSection').style.display = 'none';
+            renderMessages();
+        }
+    </script>
+</body>
+</html>
